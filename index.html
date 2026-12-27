@@ -1,0 +1,119 @@
+<!DOCTYPE html><html lang="fr"><head>
+<script>
+// ===== À REMPLIR UNE SEULE FOIS (Supabase > Project Settings > API) =====
+const SUPABASE_URL = "https://mfjrwfqcgzmoivovsoic.supabase.co";
+const SUPABASE_KEY = "sb_publishable_M5cez4KMtJ9jSVU7UMOPcw_zpGPoc7_"; // jamais la clé service_role ou secret
+// ========================================================================
+</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Le compte du mois</title><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Compte du mois"><meta name="theme-color" content="#00607a">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a1f26);--ink:light-dark(#0f2f38,#e8f4f6);--soft:light-dark(#4b666e,#a3bdc4);--line:light-dark(#d3e0e3,#25424b);--sea:#00607a;--sun:#ffc93c;--act:light-dark(#00607a,#5cc4dd);--on:light-dark(#fff,#06222b);--bad:light-dark(#b3261e,#ff9d92);--pane:light-dark(#fff,#10303a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Avenir Next","Segoe UI",Roboto,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
+.w{max-width:680px;margin:auto;padding-inline:18px}button,input{font:inherit;color:inherit}button{cursor:pointer;min-height:44px;border:0;border-radius:10px;background:none}:focus-visible{outline:3px solid var(--sun);outline-offset:2px}h2{font-size:23px;line-height:1.15;margin:36px 0 8px}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.top{background:var(--sea);color:#fff;padding:18px 0 26px}.top h1{font-size:19px;font-weight:600;margin:0}.nav{display:flex;align-items:center;justify-content:space-between;margin:8px 0 14px}.nav b{font-size:25px;font-weight:800}.nav button{width:48px;font-size:28px;line-height:1;background:#ffffff1f}.nav button:disabled{opacity:.3;cursor:default}
+.seg{display:flex;background:#003f52;border-radius:12px;padding:4px;margin-top:12px}.seg button{flex:1;border-radius:9px;font-weight:600}.seg [aria-pressed=true]{background:#fff;color:#0f2f38}
+.big{font-size:clamp(50px,16vw,76px);font-weight:800;line-height:1;letter-spacing:-.03em;margin:0}.lab{margin:4px 0 16px;font-size:18px}
+.g{height:56px;border-radius:12px;background:#003f52;overflow:hidden}.g i{display:block;height:100%;width:0;background:var(--sun);transition:width .7s cubic-bezier(.2,.8,.2,1),background .4s}.g i.low{background:#ff8a5c}
+.gs{display:flex;justify-content:space-between;gap:12px;font-size:15px;margin-top:7px}.msg{margin:14px 0 0;padding:10px 14px;background:#003f52;border-radius:10px;font-size:16px}
+</style>
+<header class="top"><div class="w"><h1>Le compte du mois <span id="live" style="font-weight:400;font-size:15px;float:right"></span></h1>
+<div class="seg" role="group" aria-label="Période"><button id="bm" aria-pressed="true">Mois</button><button id="ba" aria-pressed="false">Année</button></div>
+<div class="nav"><button id="prev" aria-label="Précédent">‹</button><b id="mois" aria-live="polite"></b><button id="next" aria-label="Suivant">›</button></div>
+<p class="big" id="reste">…</p><p class="lab" id="lab">reste à virer</p>
+<div class="g" role="progressbar" aria-label="Reste à virer" aria-valuemin="0" aria-valuemax="100" id="g"><i id="gi"></i></div>
+<div class="gs"><span id="gd"></span><span id="gt"></span></div><p class="msg" id="msg" role="status" hidden></p></div></header>
+<style>
+.act{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}.act button{border:2px solid var(--act);color:var(--act);font-weight:600;padding:10px;min-height:56px}.act button.p{grid-column:1/-1;background:var(--act);color:var(--on);font-size:19px;min-height:62px}.act button:disabled{opacity:.45;cursor:default}
+dl{margin:0}dl div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}dl dd{margin:0;font-weight:600;white-space:nowrap}dl .t{border-top:2px solid var(--ink);font-weight:800}
+</style>
+<main class="w"><div class="act" id="act"><button class="p" data-k="virement">Noter un virement</button><button data-k="recu">Argent reçu</button><button data-k="loyer">Loyer payé</button><button data-k="cb" style="grid-column:1/-1">Dépense en carte pour lui</button><button class="p" id="sh" style="background:var(--sun);color:#0f2f38;border-color:var(--sun)">Inviter la famille à regarder</button><p id="shm" role="status" style="grid-column:1/-1;margin:0" hidden></p></div>
+<h2 id="hc">Le calcul du mois</h2><dl id="calc"></dl>
+<style>.l{list-style:none;margin:0;padding:0}.l li{display:grid;grid-template-columns:3.4em 1fr auto auto;gap:10px;align-items:center;border-top:1px solid var(--line);padding:6px 0}.l time,.l small{color:var(--soft);font-size:15px}.l small{display:block;overflow-wrap:anywhere}.l b{white-space:nowrap}.l button{color:var(--act);text-decoration:underline;padding:0 4px;font-size:15px}.v{color:var(--soft);margin:0}</style>
+<div id="mv"><h2>Mouvements du mois</h2><ul class="l" id="list"></ul><p class="v" id="vide" hidden>Rien de noté ce mois-ci. Commence par « Argent reçu ».</p></div>
+<section id="hs" hidden><h2>Mois par mois</h2><style>table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:right;padding:9px 0 9px 6px;border-top:1px solid var(--line)}thead th{border:0;color:var(--soft);font-weight:400}th:first-child{text-align:left;padding-left:0}td:last-child{font-weight:800}.lk{padding:0;font-weight:600;color:var(--act);text-align:left}@media(max-width:420px){table{font-size:13px}}</style>
+<table><thead><tr><th>Mois</th><th>Report</th><th>Reçu</th><th>Loyer</th><th>Donné</th><th>Reste</th></tr></thead><tbody id="hist"></tbody></table></section>
+<h2>La règle</h2><p style="margin:0 0 48px;max-width:60ch">Le loyer d'abord. Ensuite, on vire seulement ce qu'il reste. Ce qui n'est pas utilisé passe au mois suivant. Le compte ne descend jamais sous zéro. Note le virement ici avant de le faire à la banque.</p></main>
+<style>dialog{width:min(440px,calc(100vw - 24px));border:0;border-radius:16px;padding:22px;background:var(--pane);color:var(--ink)}dialog::backdrop{background:#001a22b0}dialog h2{margin:0 0 14px}dialog label{display:block;font-weight:600;margin:12px 0 4px}dialog input{width:100%;height:50px;border:2px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg)}#mt{font-size:28px;font-weight:800;height:62px}#inf{margin:12px 0 0;min-height:3em}#inf.no{color:var(--bad);font-weight:600}.b{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}.b button{flex:1;padding:0 14px;border:2px solid var(--line)}.b .ok{background:var(--act);color:var(--on);border-color:var(--act);font-weight:600}.b .ok:disabled{opacity:.4}#max{width:100%;border:2px solid var(--act);color:var(--act);font-weight:600}#del{color:var(--bad)}</style>
+<dialog id="dlg" aria-labelledby="dt"><form id="f" novalidate><h2 id="dt"></h2><label for="mt">Montant en euros</label><input id="mt" inputmode="decimal" autocomplete="off" placeholder="0,00"><label for="da">Date</label><input id="da" type="date"><label for="no">Note (facultatif)</label><input id="no" maxlength="80" autocomplete="off"><p id="inf" role="status"></p><button type="button" id="max" hidden></button><div class="b"><button type="button" id="del">Supprimer</button><button type="button" id="ann">Annuler</button><button class="ok" id="ok">Enregistrer</button></div></form></dialog>
+<script>{
+const $=i=>document.getElementById(i),K={recu:['Argent reçu',1],loyer:['Loyer payé',-1],virement:['Virement',-1],cb:['Dépense en carte',-1]};
+const p2=n=>String(n).padStart(2,'0'),today=()=>{const d=new Date();return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())};
+const eur=c=>{const n=c/100;return n.toLocaleString('fr-FR',{minimumFractionDigits:c%100?2:0,maximumFractionDigits:2})+'\u00a0€'};
+const nom=m=>{const s=new Date(+m.slice(0,4),+m.slice(5)-1,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'});return s[0].toUpperCase()+s.slice(1)};
+const add=(m,n)=>{const d=new Date(+m.slice(0,4),+m.slice(5)-1+n,1);return d.getFullYear()+'-'+p2(d.getMonth()+1)};
+let rows=[],cur=today().slice(0,7),ready=false,ro=true,edit=null,kind='virement',busy=false,shown='';
+const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+let an=false;const sign=r=>K[r.type][1]*r.cents,upto=(m,L=rows)=>L.reduce((s,r)=>r.date.slice(0,7)<=m?s+sign(r):s,0);
+const inM=(m,t)=>rows.reduce((s,r)=>r.date.startsWith(m)&&r.type===t?s+r.cents:s,0);
+// Solde le plus bas à partir d'un mois : c'est le maximum qu'on peut encore y dépenser.
+const low=(m,L)=>Math.min(...[...new Set([m,...L.map(r=>r.date.slice(0,7)).filter(x=>x>m)])].map(x=>upto(x,L)));
+const say=t=>{$('msg').hidden=!t;$('msg').textContent=t||''};
+let err='';
+function draw(){
+ const Y=cur.slice(0,4),P=an?Y:cur,rep=upto(an?Y-1+'-12':add(cur,-1)),re=inM(P,'recu'),lo=inM(P,'loyer'),vi=inM(P,'virement'),cb=inM(P,'cb'),dispo=rep+re-lo,reste=dispo-vi-cb,now=today().slice(0,7);
+ $('mois').textContent=an?'Année '+Y:nom(cur);$('bm').setAttribute('aria-pressed',!an);$('ba').setAttribute('aria-pressed',an);$('hc').textContent=an?'Le calcul de l\u2019année':'Le calcul du mois';$('mv').hidden=an;const first=rows.reduce((a,r)=>r.date.slice(0,7)<a?r.date.slice(0,7):a,now);$('prev').disabled=an?Y<=first.slice(0,4):cur<=first;$('next').disabled=an?Y>=now.slice(0,4):cur>=now;
+ $('reste').textContent=ready?eur(reste):'…';$('lab').textContent=an?(Y<now.slice(0,4)?'restaient à la fin de l\u2019année':'reste à virer aujourd\u2019hui'):cur<now?'restaient à la fin du mois':'reste à virer';
+ const pc=dispo>0?Math.max(0,Math.min(100,reste/dispo*100)):0;$('gi').style.width=pc+'%';$('gi').className=pc<20?'low':'';$('g').setAttribute('aria-valuenow',Math.round(pc));
+ $('gd').textContent=ready?eur(vi+cb)+' déjà donnés':'';$('gt').textContent=ready?'sur '+eur(Math.max(0,dispo)):'';
+ let t=err;if(!t&&ready&&!an&&cur===now){const d=new Date(),left=new Date(d.getFullYear(),d.getMonth()+1,0).getDate()-d.getDate()+1;
+  if(re>0&&!lo)t="Le loyer n'est pas encore noté : il n'est pas déduit de ce chiffre.";
+  else if(reste<=0&&rows.length)t='Tout a été viré. Prochain virement au prochain argent reçu.';
+  else if(reste>0&&left>7)t='Pour tenir jusqu\u2019à la fin du mois : environ '+eur(Math.floor(reste/left*7/100)*100)+' par semaine.'}
+ say(t);
+ document.querySelectorAll('[data-k]').forEach(b=>b.disabled=!ready||ro);
+ $('calc').replaceChildren(...[[an?'Reste de l\u2019année précédente':'Reste du mois précédent',rep],['Argent reçu',re],['Loyer payé',-lo],['Virements',-vi],['Dépenses en carte pour lui',-cb],['Reste',reste]].map(([a,c],i)=>{const d=el('div',null,i==5?'t':'');d.append(el('dt',a),el('dd',(i&&i<5&&c>0?'+ ':c<0?'− ':'')+eur(Math.abs(c))));return d}));
+ const L=rows.filter(r=>r.date.slice(0,7)===cur).sort((a,b)=>b.date.localeCompare(a.date)||(b.cree||0)-(a.cree||0));
+ $('vide').hidden=!ready||L.length>0;
+ $('list').replaceChildren(...L.map(r=>{const li=el('li'),n=el('span',K[r.type][0]),b=el('button','Modifier');if(r.note)n.append(el('small',r.note));b.onclick=()=>open_(r.type,r);b.hidden=ro;b.setAttribute('aria-label','Modifier '+K[r.type][0]+' '+eur(r.cents));li.append(el('time',r.date.slice(8)+'/'+r.date.slice(5,7)),n,el('b',(sign(r)>0?'+ ':'− ')+eur(r.cents)),b);return li}));
+ const ms=[];for(let m=first;m<=now;m=add(m,1))if(!an||m.startsWith(Y))ms.push(m);$('hs').hidden=rows.length===0;
+ $('hist').replaceChildren(...ms.reverse().slice(0,24).map(m=>{const tr=el('tr');const th=el('th'),bt=el('button',an?nom(m).split(' ')[0]:nom(m).replace(/ (\d\d)(\d\d)$/,' $2'));bt.className='lk';bt.onclick=()=>{an=false;cur=m;draw();scrollTo({top:0})};th.append(bt);tr.append(th);[upto(add(m,-1)),inM(m,'recu'),inM(m,'loyer'),inM(m,'virement')+inM(m,'cb'),upto(m)].forEach(c=>tr.append(el('td',eur(c).replace('\u00a0€',''))));return tr}))}
+const cents=()=>{const s=$('mt').value.replace(/[\s\u00a0\u202f€]/g,'').replace(',','.');return /^\d{1,6}(\.\d{1,2})?$/.test(s)?Math.round(+s*100):0};
+function check(){
+ const c=cents(),d=$('da').value,i=$('inf'),base=rows.filter(r=>r!==edit&&r.id!==edit?.id);i.className='';$('max').hidden=true;$('ok').disabled=true;
+ if(!d||d>today()){i.textContent=d?'La date ne peut pas être dans le futur.':'Choisis une date.';return}
+ const m=d.slice(0,7),lim=low(m,base);
+ if(K[kind][1]<0){const mx=Math.max(0,lim);
+  if(c>mx){i.className='no';i.textContent=mx?'Impossible : il reste '+eur(mx)+'. Le compte ne peut pas être en négatif.':'Impossible : il ne reste rien. Il faut attendre le prochain argent reçu.';if(mx&&kind!=='loyer'){$('max').hidden=false;$('max').textContent='Mettre '+eur(mx);$('max').onclick=()=>{$('mt').value=(mx/100).toFixed(2).replace('.',',').replace(',00','');check()}}return}
+  i.textContent=c?'Après, il restera '+eur(lim-c)+'.':'Il reste '+eur(mx)+'.'}
+ else{const L=[...base,{type:kind,cents:c,date:d}],b=[...new Set(L.map(r=>r.date.slice(0,7)))].some(x=>upto(x,L)<0);if(c&&b){i.className='no';i.textContent='Impossible : avec ce montant, le compte passerait en négatif. Corrige d\u2019abord les virements.';return}i.textContent=c?'Il restera '+eur(upto(m,L))+' à virer, avant de compter le loyer s\u2019il n\u2019est pas noté.':''}
+ if(edit&&c){const L=[...base,{type:kind,cents:c,date:d}];if([...new Set(L.map(r=>r.date.slice(0,7)))].some(x=>upto(x,L)<0)){i.className='no';i.textContent='Impossible : un mois passerait en négatif.';return}}
+ $('ok').disabled=!c||busy}
+let nid='';
+const uuid=()=>crypto.randomUUID?.()||'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(+c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>+c/4).toString(16));
+function open_(k,r){kind=k;edit=r||null;nid=uuid();$('dt').textContent=(r?'Modifier : ':'')+K[k][0];$('mt').value=r?(r.cents/100).toFixed(2).replace('.',',').replace(',00',''):'';$('da').max=today();$('da').value=r?r.date:cur===today().slice(0,7)?today():cur+'-'+p2(new Date(+cur.slice(0,4),+cur.slice(5),0).getDate());$('no').value=r?.note||'';$('del').hidden=!r;check();$('dlg').showModal();$('mt').focus()}
+document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>open_(b.dataset.k));
+$('mt').oninput=$('da').oninput=check;$('ann').onclick=()=>$('dlg').close();
+const go=n=>{const now=today().slice(0,7);cur=add(cur,an?n*12:n);if(cur>now)cur=now;draw()};$('prev').onclick=()=>go(-1);$('next').onclick=()=>go(1);
+$('bm').onclick=()=>{an=false;draw()};$('ba').onclick=()=>{an=true;draw()};
+const MSG={NEGATIF:'Impossible : le compte passerait en négatif. Quelqu\u2019un a peut-être noté un virement entre-temps.',LECTURE:'Ce lien permet seulement de regarder.',DATE:'La date ne peut pas être dans le futur.'};
+async function rpc(f,o){const h={'Content-Type':'application/json',apikey:SUPABASE_KEY};if(SUPABASE_KEY.startsWith('eyJ'))h.Authorization='Bearer '+SUPABASE_KEY;
+ const a=new AbortController(),t=setTimeout(()=>a.abort(),12000);try{const r=await fetch(SUPABASE_URL.trim().replace(/\/+$/,'')+'/rest/v1/rpc/famille_'+f,{method:'POST',headers:h,body:JSON.stringify(o),signal:a.signal,cache:'no-store'});const x=await r.text(),j=x?JSON.parse(x):null;if(!r.ok)throw Error(j?.message||'HTTP '+r.status);return j}finally{clearTimeout(t)}}
+async function save(f,o,m){if(busy)return;busy=true;$('ok').disabled=$('del').disabled=true;$('inf').className='';$('inf').textContent='Enregistrement…';
+ try{await rpc(f,{cle,...o});if(m){cur=m;an=false}busy=false;$('dlg').close();await sync()}catch(e){busy=false;await sync();$('inf').className='no';$('inf').textContent=MSG[e.message]||'Pas enregistré. Vérifie la connexion et réessaie.';$('ok').disabled=false}finally{busy=false;$('del').disabled=false}}
+$('f').onsubmit=e=>{e.preventDefault();if(busy)return;check();if($('ok').disabled)return;nid=edit?.id||nid;save('ecrire',{id:nid,type:kind,cents:cents(),jour:$('da').value,note:$('no').value.trim()},$('da').value.slice(0,7))};
+$('del').onclick=()=>{const r=edit,L=rows.filter(x=>x.id!==r.id);if([...new Set(L.map(x=>x.date.slice(0,7)))].some(m=>upto(m,L)<0)){$('inf').className='no';$('inf').textContent='Impossible de supprimer : le compte passerait en négatif.';return}
+ if($('del').dataset.s!==r.id){$('del').dataset.s=r.id;$('del').textContent='Confirmer';return}save('supprimer',{id:r.id})};
+$('dlg').onclose=()=>{$('del').textContent='Supprimer';$('del').dataset.s='';edit=null};
+const ok=r=>K[r.type]&&Number.isInteger(r.cents)&&r.cents>0&&/^\d{4}-\d\d-\d\d$/.test(r.date);
+
+const KEY='compte-du-mois-code';let cle='',lecture='',ver=0,act=false,encore=false,timer=0,vu=0;
+const code=()=>{const h=location.hash.slice(1);try{if(/^[0-9a-f]{32}$/.test(h)){localStorage.setItem(KEY,h);return h}return localStorage.getItem(KEY)||''}catch{return /^[0-9a-f]{32}$/.test(h)?h:''}};
+async function sync(){if(act){encore=true;return}act=true;const c=cle;
+ try{const o=await rpc('lire',{cle:c,connu:ver});if(c!==cle)return;
+  if(!o){ready=false;rows=[];ro=true;$('act').hidden=true;err='Ce lien n\u2019est pas valable. Demande à le recevoir de nouveau.';$('live').textContent='';draw();return}
+  const change=o.rows!==null||!ready||err;vu=Date.now();err='';ready=true;ro=!o.ecriture;lecture=o.lecture||'';$('act').hidden=ro;if(o.rows){rows=o.rows.filter(ok);ver=o.version}
+  $('live').textContent=ro?'● En direct, lecture seule':'● En direct';if(change){draw();if($('dlg').open&&!busy)check()}
+ }catch(e){$('live').textContent='○ Hors connexion';if(Date.now()-vu>10000){err=ready?'Pas de connexion : ces chiffres peuvent être dépassés.':'Impossible de charger le compte. Vérifie la connexion.';draw()}}
+ finally{act=false;if(encore){encore=false;sync()}}}
+const loop=()=>{clearTimeout(timer);timer=setTimeout(async()=>{if(!document.hidden&&cle&&!busy)await sync();loop()},3000)};
+function boot(){$('act').hidden=true;cle=code();ver=0;ready=false;rows=[];
+ if(!/^https:/.test(SUPABASE_URL)&&!/^http:\/\/localhost/.test(SUPABASE_URL)){err='Page à configurer : il manque l\u2019adresse et la clé Supabase en haut du fichier.';draw();return}
+ if(!cle){err='Ouvre cette page avec le lien reçu de ta famille.';draw();return}err='';draw();sync();loop()}
+$('sh').onclick=async()=>{const m=$('shm');m.hidden=false;if(!lecture)return;const u=location.origin+location.pathname+'#'+lecture,t='Le compte du mois, en direct :';
+ try{if(navigator.share){await navigator.share({text:t,url:u});m.hidden=true;return}}catch(e){if(e.name==='AbortError'){m.hidden=true;return}}
+ const a=el('a','Envoyer par WhatsApp');a.href='https://wa.me/?text='+encodeURIComponent(t+' '+u);a.style.color='var(--act)';m.replaceChildren(a)};
+addEventListener('hashchange',boot);addEventListener('online',()=>cle&&sync());document.addEventListener('visibilitychange',()=>{if(!document.hidden&&cle)sync()});boot();
+}</script></body></html>
