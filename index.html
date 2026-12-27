@@ -44,7 +44,8 @@ const p2=n=>String(n).padStart(2,'0'),today=()=>{const d=new Date();return d.get
 const eur=c=>{const n=c/100;return n.toLocaleString('fr-FR',{minimumFractionDigits:c%100?2:0,maximumFractionDigits:2})+'\u00a0€'};
 const nom=m=>{const s=new Date(+m.slice(0,4),+m.slice(5)-1,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'});return s[0].toUpperCase()+s.slice(1)};
 const add=(m,n)=>{const d=new Date(+m.slice(0,4),+m.slice(5)-1+n,1);return d.getFullYear()+'-'+p2(d.getMonth()+1)};
-let rows=[],cur=today().slice(0,7),ready=false,ro=true,edit=null,kind='virement',busy=false,shown='';
+const DEBUT='2027-01',moisNow=()=>{const m=today().slice(0,7);return m<DEBUT?DEBUT:m},avant=()=>today()<DEBUT+'-01';
+let rows=[],cur=moisNow(),ready=false,ro=true,edit=null,kind='virement',busy=false,shown='';
 const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
 let an=false;const sign=r=>K[r.type][1]*r.cents,upto=(m,L=rows)=>L.reduce((s,r)=>r.date.slice(0,7)<=m?s+sign(r):s,0);
 const inM=(m,t)=>rows.reduce((s,r)=>r.date.startsWith(m)&&r.type===t?s+r.cents:s,0);
@@ -53,17 +54,17 @@ const low=(m,L)=>Math.min(...[...new Set([m,...L.map(r=>r.date.slice(0,7)).filte
 const say=t=>{$('msg').hidden=!t;$('msg').textContent=t||''};
 let err='';
 function draw(){
- const Y=cur.slice(0,4),P=an?Y:cur,rep=upto(an?Y-1+'-12':add(cur,-1)),re=inM(P,'recu'),lo=inM(P,'loyer'),vi=inM(P,'virement'),cb=inM(P,'cb'),dispo=rep+re-lo,reste=dispo-vi-cb,now=today().slice(0,7);
- $('mois').textContent=an?'Année '+Y:nom(cur);$('bm').setAttribute('aria-pressed',!an);$('ba').setAttribute('aria-pressed',an);$('hc').textContent=an?'Le calcul de l\u2019année':'Le calcul du mois';$('mv').hidden=an;const first=rows.reduce((a,r)=>r.date.slice(0,7)<a?r.date.slice(0,7):a,now);$('prev').disabled=an?Y<=first.slice(0,4):cur<=first;$('next').disabled=an?Y>=now.slice(0,4):cur>=now;
+ const Y=cur.slice(0,4),P=an?Y:cur,rep=upto(an?Y-1+'-12':add(cur,-1)),re=inM(P,'recu'),lo=inM(P,'loyer'),vi=inM(P,'virement'),cb=inM(P,'cb'),dispo=rep+re-lo,reste=dispo-vi-cb,now=moisNow();
+ $('mois').textContent=an?'Année '+Y:nom(cur);$('bm').setAttribute('aria-pressed',!an);$('ba').setAttribute('aria-pressed',an);$('hc').textContent=an?'Le calcul de l\u2019année':'Le calcul du mois';$('mv').hidden=an;const first=DEBUT;$('prev').disabled=an?Y<=first.slice(0,4):cur<=first;$('next').disabled=an?Y>=now.slice(0,4):cur>=now;
  $('reste').textContent=ready?eur(reste):'…';$('lab').textContent=an?(Y<now.slice(0,4)?'restaient à la fin de l\u2019année':'reste à virer aujourd\u2019hui'):cur<now?'restaient à la fin du mois':'reste à virer';
  const pc=dispo>0?Math.max(0,Math.min(100,reste/dispo*100)):0;$('gi').style.width=pc+'%';$('gi').className=pc<20?'low':'';$('g').setAttribute('aria-valuenow',Math.round(pc));
  $('gd').textContent=ready?eur(vi+cb)+' déjà donnés':'';$('gt').textContent=ready?'sur '+eur(Math.max(0,dispo)):'';
- let t=err;if(!t&&ready&&!an&&cur===now){const d=new Date(),left=new Date(d.getFullYear(),d.getMonth()+1,0).getDate()-d.getDate()+1;
+ let t=err||(ready&&avant()?'Le suivi commence le 1er janvier 2027. Tu pourras noter à partir de cette date.':'');if(!t&&ready&&!an&&cur===now){const d=new Date(),left=new Date(d.getFullYear(),d.getMonth()+1,0).getDate()-d.getDate()+1;
   if(re>0&&!lo)t="Le loyer n'est pas encore noté : il n'est pas déduit de ce chiffre.";
   else if(reste<=0&&rows.length)t='Tout a été viré. Prochain virement au prochain argent reçu.';
   else if(reste>0&&left>7)t='Pour tenir jusqu\u2019à la fin du mois : environ '+eur(Math.floor(reste/left*7/100)*100)+' par semaine.'}
  say(t);
- document.querySelectorAll('[data-k]').forEach(b=>b.disabled=!ready||ro);
+ document.querySelectorAll('[data-k]').forEach(b=>b.disabled=!ready||ro||avant());
  $('calc').replaceChildren(...[[an?'Reste de l\u2019année précédente':'Reste du mois précédent',rep],['Argent reçu',re],['Loyer payé',-lo],['Virements',-vi],['Dépenses en carte pour lui',-cb],['Reste',reste]].map(([a,c],i)=>{const d=el('div',null,i==5?'t':'');d.append(el('dt',a),el('dd',(i&&i<5&&c>0?'+ ':c<0?'− ':'')+eur(Math.abs(c))));return d}));
  const L=rows.filter(r=>r.date.slice(0,7)===cur).sort((a,b)=>b.date.localeCompare(a.date)||(b.cree||0)-(a.cree||0));
  $('vide').hidden=!ready||L.length>0;
@@ -73,6 +74,7 @@ function draw(){
 const cents=()=>{const s=$('mt').value.replace(/[\s\u00a0\u202f€]/g,'').replace(',','.');return /^\d{1,6}(\.\d{1,2})?$/.test(s)?Math.round(+s*100):0};
 function check(){
  const c=cents(),d=$('da').value,i=$('inf'),base=rows.filter(r=>r!==edit&&r.id!==edit?.id);i.className='';$('max').hidden=true;$('ok').disabled=true;
+ if(d&&d<DEBUT+'-01'){i.textContent='Le suivi commence en janvier 2027.';return}
  if(!d||d>today()){i.textContent=d?'La date ne peut pas être dans le futur.':'Choisis une date.';return}
  const m=d.slice(0,7),lim=low(m,base);
  if(K[kind][1]<0){const mx=Math.max(0,lim);
@@ -83,10 +85,10 @@ function check(){
  $('ok').disabled=!c||busy}
 let nid='';
 const uuid=()=>crypto.randomUUID?.()||'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(+c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>+c/4).toString(16));
-function open_(k,r){kind=k;edit=r||null;nid=uuid();$('dt').textContent=(r?'Modifier : ':'')+K[k][0];$('mt').value=r?(r.cents/100).toFixed(2).replace('.',',').replace(',00',''):'';$('da').max=today();$('da').value=r?r.date:cur===today().slice(0,7)?today():cur+'-'+p2(new Date(+cur.slice(0,4),+cur.slice(5),0).getDate());$('no').value=r?.note||'';$('del').hidden=!r;check();$('dlg').showModal();$('mt').focus()}
+function open_(k,r){kind=k;edit=r||null;nid=uuid();$('dt').textContent=(r?'Modifier : ':'')+K[k][0];$('mt').value=r?(r.cents/100).toFixed(2).replace('.',',').replace(',00',''):'';$('da').min=DEBUT+'-01';$('da').max=today();$('da').value=r?r.date:cur===moisNow()?today():cur+'-'+p2(new Date(+cur.slice(0,4),+cur.slice(5),0).getDate());$('no').value=r?.note||'';$('del').hidden=!r;check();$('dlg').showModal();$('mt').focus()}
 document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>open_(b.dataset.k));
 $('mt').oninput=$('da').oninput=check;$('ann').onclick=()=>$('dlg').close();
-const go=n=>{const now=today().slice(0,7);cur=add(cur,an?n*12:n);if(cur>now)cur=now;draw()};$('prev').onclick=()=>go(-1);$('next').onclick=()=>go(1);
+const go=n=>{const now=moisNow();cur=add(cur,an?n*12:n);if(cur>now)cur=now;draw()};$('prev').onclick=()=>go(-1);$('next').onclick=()=>go(1);
 $('bm').onclick=()=>{an=false;draw()};$('ba').onclick=()=>{an=true;draw()};
 const MSG={NEGATIF:'Impossible : le compte passerait en négatif. Quelqu\u2019un a peut-être noté un virement entre-temps.',LECTURE:'Ce lien permet seulement de regarder.',DATE:'La date ne peut pas être dans le futur.'};
 async function rpc(f,o){const h={'Content-Type':'application/json',apikey:SUPABASE_KEY};if(SUPABASE_KEY.startsWith('eyJ'))h.Authorization='Bearer '+SUPABASE_KEY;
@@ -104,7 +106,7 @@ const code=()=>{const h=location.hash.slice(1);try{if(/^[0-9a-f]{32}$/.test(h)){
 async function sync(){if(act){encore=true;return}act=true;const c=cle;
  try{const o=await rpc('lire',{cle:c,connu:ver});if(c!==cle)return;
   if(!o){ready=false;rows=[];ro=true;$('act').hidden=true;err='Ce lien n\u2019est pas valable. Demande à le recevoir de nouveau.';$('live').textContent='';draw();return}
-  const change=o.rows!==null||!ready||err;vu=Date.now();err='';ready=true;ro=!o.ecriture;lecture=o.lecture||'';$('act').hidden=ro;if(o.rows){rows=o.rows.filter(ok);ver=o.version}
+  const change=o.rows!==null||!ready||err;vu=Date.now();err='';ready=true;ro=!o.ecriture;lecture=o.lecture||'';$('act').hidden=ro;if(o.rows){rows=o.rows.filter(r=>ok(r)&&r.date.slice(0,7)>=DEBUT);ver=o.version}
   $('live').textContent=ro?'● En direct, lecture seule':'● En direct';if(change){draw();if($('dlg').open&&!busy)check()}
  }catch(e){$('live').textContent='○ Hors connexion';if(Date.now()-vu>10000){err=ready?'Pas de connexion : ces chiffres peuvent être dépassés.':'Impossible de charger le compte. Vérifie la connexion.';draw()}}
  finally{act=false;if(encore){encore=false;sync()}}}
@@ -115,5 +117,5 @@ function boot(){$('act').hidden=true;cle=code();ver=0;ready=false;rows=[];
 $('sh').onclick=async()=>{const m=$('shm');m.hidden=false;if(!lecture)return;const u=location.origin+location.pathname+'#'+lecture,t='Le compte du mois, en direct :';
  try{if(navigator.share){await navigator.share({text:t,url:u});m.hidden=true;return}}catch(e){if(e.name==='AbortError'){m.hidden=true;return}}
  const a=el('a','Envoyer par WhatsApp');a.href='https://wa.me/?text='+encodeURIComponent(t+' '+u);a.style.color='var(--act)';m.replaceChildren(a)};
-addEventListener('hashchange',boot);addEventListener('online',()=>cle&&sync());document.addEventListener('visibilitychange',()=>{if(!document.hidden&&cle)sync()});boot();
+addEventListener('hashchange',boot);addEventListener('online',()=>cle&&sync());document.addEventListener('visibilitychange',()=>{if(!document.hidden&&cle){draw();sync()}});boot();
 }</script></body></html>
