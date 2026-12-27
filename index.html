@@ -45,7 +45,7 @@ dialog{width:min(430px,calc(100vw - 24px));border:1px solid #ffffff40;border-rad
 <section class="v"><h2 id="hc">Le calcul du mois</h2><dl id="calc"></dl></section>
 <section class="v" id="mv"><h2 id="hm">Mouvements du mois</h2><ul class="l" id="list"></ul><p class="vi" id="vide" hidden>Rien de noté pour l'instant.</p></section>
 <section class="v" id="hs" hidden><h2>Mois par mois</h2><table><thead><tr><th>Mois</th><th>Report</th><th>Reçu</th><th>Loyer</th><th>Donné</th><th>Reste</th></tr></thead><tbody id="hist"></tbody></table></section>
-<section class="v"><h2>La règle</h2><p id="regle">Le loyer d'abord. Ensuite, on vire seulement ce qu'il reste. Ce qui n'est pas utilisé passe au mois suivant. Le compte ne descend jamais sous zéro. Note le virement ici avant de le faire à la banque.</p></section></main></div>
+<section class="v"><h2>La règle</h2><p id="regle">Le mois commence le jour où l'argent de Xavier arrive, et se partage en 4 semaines. Le loyer d'abord. Ensuite, on vire seulement ce qu'il reste. Ce qui n'est pas utilisé passe au mois suivant. Le compte ne descend jamais sous zéro. Note le virement ici avant de le faire à la banque.</p></section></main></div>
 <dialog id="dlg" aria-labelledby="dt"><form id="f" novalidate><h2 id="dt"></h2><label for="mt">Montant en euros</label><input id="mt" inputmode="decimal" autocomplete="off" placeholder="0,00"><label for="da">Date</label><input id="da" type="date"><label for="no">Note (facultatif)</label><input id="no" maxlength="80" autocomplete="off"><p id="inf" role="status"></p><button type="button" id="max" hidden></button><div class="b"><button type="button" id="del">Supprimer</button><button type="button" id="ann">Annuler</button><button class="ok" id="ok">Enregistrer</button></div></form></dialog>
 <script>{
 let essai=false;const $=i=>document.getElementById(i),K={recu:['Argent reçu',1],loyer:['Loyer payé',-1],virement:['Virement',-1],cb:['Dépense en carte',-1]};
@@ -53,36 +53,42 @@ const p2=n=>String(n).padStart(2,'0'),reel=()=>{const d=new Date();return d.getF
 const eur=c=>{const n=c/100;return n.toLocaleString('fr-FR',{minimumFractionDigits:c%100?2:0,maximumFractionDigits:2})+'\u00a0€'};
 const nom=m=>{const s=new Date(+m.slice(0,4),+m.slice(5)-1,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'});return s[0].toUpperCase()+s.slice(1)};
 const add=(m,n)=>{const d=new Date(+m.slice(0,4),+m.slice(5)-1+n,1);return d.getFullYear()+'-'+p2(d.getMonth()+1)};
-const DEBUT='2027-01',moisNow=()=>{const m=today().slice(0,7);return m<DEBUT?DEBUT:m},avant=()=>today()<DEBUT+'-01';
-let rows=[],cur=moisNow(),ready=false,ro=true,edit=null,kind='virement',busy=false,shown='';
+const DEBUT='2027-01',moisNow=()=>avant()?DEBUT:per(today()),avant=()=>today()<DEBUT+'-01';
+let rows=[],cur=DEBUT,ready=false,ro=true,edit=null,kind='virement',busy=false,shown='';
 const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
-let an=false;const sign=r=>K[r.type][1]*r.cents,upto=(m,L=rows)=>L.reduce((s,r)=>r.date.slice(0,7)<=m?s+sign(r):s,0);
-const inM=(m,t)=>rows.reduce((s,r)=>r.date.startsWith(m)&&r.type===t?s+r.cents:s,0);
+let an=false;const sign=r=>K[r.type][1]*r.cents,upto=(m,L=rows)=>L.reduce((s,r)=>per(r.date,L)<=m?s+sign(r):s,0);
+const inM=(m,t)=>rows.reduce((s,r)=>per(r.date).startsWith(m)&&r.type===t?s+r.cents:s,0);
+// Un « mois » commence le jour où le premier argent reçu du mois arrive, et dure jusqu'au versement suivant.
+const memo=new WeakMap(),cyc=(L=rows)=>{let c=memo.get(L);if(c&&c.n===L.length)return c;const o={};for(const r of L)if(r.type==='recu'){const m=r.date.slice(0,7);if(!o[m]||r.date<o[m])o[m]=r.date}c=Object.entries(o).sort((a,b)=>a[0]<b[0]?-1:1);c.n=L.length;memo.set(L,c);return c};
+const per=(d,L=rows)=>{let p=DEBUT;for(const[m,x]of cyc(L))if(x<=d)p=m;return p};
+const iso=x=>x.getFullYear()+'-'+p2(x.getMonth()+1)+'-'+p2(x.getDate()),nj=(d,n)=>{const x=new Date(d+'T12:00');x.setDate(x.getDate()+n);return iso(x)},ecart=(a,b)=>Math.round((new Date(b+'T12:00')-new Date(a+'T12:00'))/864e5);
+const debut=m=>cyc().find(c=>c[0]===m)?.[1]||m+'-01',fin=m=>{const s=cyc().find(c=>c[0]>m);if(s)return nj(s[1],-1);const d=debut(m),x=add(d.slice(0,7),1),e=nj(x+'-'+p2(Math.min(+d.slice(8),new Date(+x.slice(0,4),+x.slice(5),0).getDate())),-1);return e<today()&&!avant()?today():e};
+const jm=d=>(+d.slice(8)===1?'1er':+d.slice(8))+' '+mnom(d.slice(0,7)),liste=()=>[...new Set([DEBUT,...cyc().map(c=>c[0])])];
 // Solde le plus bas à partir d'un mois : c'est le maximum qu'on peut encore y dépenser.
-const low=(m,L)=>Math.min(...[...new Set([m,...L.map(r=>r.date.slice(0,7)).filter(x=>x>m)])].map(x=>upto(x,L)));
+const low=(m,L)=>Math.min(...[...new Set([m,...L.map(r=>per(r.date,L)).filter(x=>x>m)])].map(x=>upto(x,L)));
 const say=t=>{$('vm').hidden=!t;$('msg').textContent=t||''};
 let err='';
 const PRENOM='Xavier';let vx=false;const tu=()=>vx||(ro&&!essai),RM=$('regle').textContent;
 const mot=c=>c>0?eur(c):'0\u00a0€',mnom=m=>nom(m).split(' ')[0].toLowerCase();
-// Découpe ce qui reste en semaines, en comptant à rebours depuis la fin du mois.
-function semaines(reste){const d=new Date(today()+'T12:00'),J=d.getDate(),N=new Date(d.getFullYear(),d.getMonth()+1,0).getDate(),n=Math.ceil((N-J+1)/7),deb=Math.max(1,N-7*n+1);
- const pris=rows.reduce((t,r)=>r.date.slice(0,7)===cur&&+r.date.slice(8)>=deb&&(r.type==='virement'||r.type==='cb')?t+r.cents:t,0),euros=c=>c>=100?Math.floor(c/100)*100:Math.floor(c);
+// Quatre semaines à partir du jour où l'argent arrive. La quatrième dure jusqu'au versement suivant.
+function semaines(reste){const D=debut(cur),k=Math.max(0,Math.min(3,Math.floor(ecart(D,today())/7))),n=4-k,deb=nj(D,7*k);
+ const pris=rows.reduce((t,r)=>per(r.date)===cur&&r.date>=deb&&(r.type==='virement'||r.type==='cb')?t+r.cents:t,0),euros=c=>c>=100?Math.floor(c/100)*100:Math.floor(c);
  const part=n>1?euros((reste+pris)/n):reste+pris,dispo=Math.max(0,Math.min(reste,part-pris)),suite=n>1?euros((reste-dispo)/(n-1)):0,rien=n>1?euros(reste/(n-1)):0;
- return{J,N,n,pris,part,dispo,suite,rien,dates:Array.from({length:n},(_,i)=>N-7*(n-i)+1)}}
+ return{n,pris,part,dispo,suite,rien,dates:Array.from({length:n},(_,i)=>nj(deb,7*i))}}
 function parle(re,lo,rep,reste){const m=mnom(cur),x=tu(),de=/^[aeiouéèêô]/i.test(m)?'d\u2019':'de ',T=(x?'Voici ton budget ':'Budget de '+PRENOM+' ')+(x?de:'pour ')+m,TS=T+(x?', semaine par semaine':', semaine par semaine');
  if(avant())return x?{hi:TS,t:'Le suivi commence le 1er janvier. Tu verras ici, chaque semaine, combien tu peux demander.',vide:1}:{hi:T,t:'Le suivi commence le 1er janvier 2027. En attendant, tu peux t\u2019entraîner.',vide:1};
  if(re>0&&!lo)return x?{hi:TS,t:'Ton argent de '+m+' est arrivé. Le détail s\u2019affichera dès que le loyer sera noté.',vide:1}:{hi:T,lab:'avant le loyer',t:'Note le loyer : '+PRENOM+' ne voit pas son budget tant qu\u2019il manque. S\u2019il l\u2019a payé lui-même, note le même montant en « Argent reçu », puis en « Loyer payé ».'};
  if(!re&&reste<=0)return x?{hi:TS,t:'Ton argent de '+m+' n\u2019est pas encore arrivé. Le détail s\u2019affichera dès qu\u2019il sera noté.',vide:1}:{hi:T,t:'Commence par noter l\u2019argent reçu de '+PRENOM+'.',vide:1};
  if(reste<=0)return x?{hi:'Ton budget '+de+m+' est utilisé',lab:'à demander ce mois-ci',t:'Ton loyer est payé, c\u2019est le plus important. La suite arrive avec ton prochain versement.',aide:1}:{hi:'Le budget '+de+m+' est utilisé',lab:'à virer ce mois-ci',t:'Prochain virement quand '+PRENOM+' aura renvoyé son argent.'};
- const w=semaines(reste),apres=w.n>1?w.dates[1]+' '+m:'',s2=w.n-1,part=s2>1?'par semaine ensuite':'la semaine prochaine';let t;
+ const w=semaines(reste),apres=w.n>1?jm(w.dates[1]):'',s2=w.n-1,part=s2>1?'par semaine ensuite':'la semaine prochaine';let t;
  if(x){
-  if(w.n===1)t='Il te reste '+eur(reste)+' en fin de mois, bien joué. Ce que tu ne demandes pas s\u2019ajoute au mois prochain et t\u2019aidera à tenir jusqu\u2019à ton prochain versement.';
-  else if(w.pris>w.part)t='Tu as pris de l\u2019avance sur la suite. À partir du '+apres+', tu auras '+eur(w.suite)+(s2>1?' par semaine':'')+'. Attention, si tu demandes encore avant, la fin du mois va être difficile à tenir.';
+  if(w.n===1)t='Il te reste '+eur(reste)+' pour la dernière semaine, bien joué. Elle dure jusqu\u2019à ton prochain versement, et ce que tu ne demandes pas s\u2019ajoute au mois suivant.';
+  else if(w.pris>w.part)t='Tu as pris de l\u2019avance sur la suite. À partir du '+apres+', tu auras '+eur(w.suite)+(s2>1?' par semaine':'')+'. Attention, si tu demandes encore avant, les derniers jours avant ton versement vont être difficiles à tenir.';
   else if(w.dispo<=0)t='La part de cette semaine est prise. À partir du '+apres+', tu auras '+eur(w.suite)+(s2>1?' par semaine':'')+'.';
   else if(w.n===2)t='Plus que deux semaines et il te reste '+eur(reste)+', tu es dans les clous. Si tu ne demandes rien'+(w.pris?' de plus':'')+' cette semaine, tu auras '+eur(w.rien)+' la semaine prochaine.';
   else if(w.pris)t='Si tu t\u2019arrêtes là cette semaine, tu auras '+eur(w.rien)+' '+part+', au lieu de '+eur(w.suite)+'.';
-  else t='Si tu ne demandes rien cette semaine, tu auras '+eur(w.rien)+' '+part+', au lieu de '+eur(w.suite)+'. Si tu demandes trop maintenant, la fin du mois sera difficile à tenir.'}
- else t=w.n===1?'Dernière semaine. Ce qui n\u2019est pas viré passe au mois prochain.':w.dispo<=0?'La part de la semaine est déjà virée. Prochaine part à partir du '+apres+'.':'';
+  else t='Si tu ne demandes rien cette semaine, tu auras '+eur(w.rien)+' '+part+', au lieu de '+eur(w.suite)+'. Si tu demandes trop maintenant, les derniers jours avant ton versement seront difficiles à tenir.'}
+ else t=w.n===1?'Dernière semaine. Elle dure jusqu\u2019au prochain versement de '+PRENOM+'. Ce qui n\u2019est pas viré passe au mois suivant.':w.dispo<=0?'La part de la semaine est déjà virée. Prochaine part à partir du '+apres+'.':'';
  return{w,hi:TS,t,lab:w.dispo<=0?(x?'La part de cette semaine est prise':'La part de cette semaine est virée'):x?'Cette semaine, tu peux demander':'Cette semaine, '+PRENOM+' peut demander'}}
 function draw(){
  const Y=cur.slice(0,4),P=an?Y:cur,rep=upto(an?Y-1+'-12':add(cur,-1)),re=inM(P,'recu'),lo=inM(P,'loyer'),vi=inM(P,'virement'),cb=inM(P,'cb'),dispo=rep+re-lo,reste=dispo-vi-cb,now=moisNow();
@@ -93,54 +99,54 @@ function draw(){
  else P0={hi:x?'Tu as fini '+mnom(cur)+' avec':'Fin '+mnom(cur)+', il restait',lab:reste>0?'passés au mois suivant':'de reste',t:x&&reste>0?'Bien joué. Cette somme s\u2019est ajoutée au mois suivant.':''};
  $('hi').textContent=P0.hi;$('cad').hidden=!!P0.vide;$('vj').hidden=!!P0.vide;
  const gros=ready?eur(P0.w?P0.w.dispo:reste):'…';$('reste').textContent=gros;$('reste').className=gros.length>7?'l':'';$('lab').textContent=P0.lab||'';$('sub').textContent=P0.sub||'';
- const W=P0.w,M=mnom(cur),D=new Date(today()+'T12:00'),NM=new Date(+cur.slice(0,4),+cur.slice(5),0).getDate(),jour=r=>+r.date.slice(8),dep=(a,b)=>rows.reduce((t,r)=>r.date.slice(0,7)===cur&&jour(r)>=a&&jour(r)<=b&&(r.type==='virement'||r.type==='cb')?t+r.cents:t,0);
+ const W=P0.w,D0=debut(cur),FI=fin(cur),NM=ecart(D0,FI)+1,dep=(a,b)=>rows.reduce((t,r)=>per(r.date)===cur&&r.date>=a&&r.date<=b&&(r.type==='virement'||r.type==='cb')?t+r.cents:t,0);
  const pc=W?(W.part>0?W.dispo/W.part*100:0):dispo>0?reste/dispo*100:0,pq=Math.max(0,Math.min(100,pc));$('gi').style.strokeDashoffset=100-pq;$('gi').style.opacity=pq>0?1:0;$('g').setAttribute('aria-valuenow',Math.round(pq));
- $('vs').hidden=!W;if(W){const deb=[];for(let d=W.N-6;d>1;d-=7)deb.unshift(d);deb.unshift(1);const L=[],hm=Math.max(W.part,W.suite,W.dispo,1);
-  deb.forEach((d,i)=>{const f=i<deb.length-1?deb[i+1]-1:W.N,ici=W.J>=d&&W.J<=f,fait=W.J>f,pris=dep(d,f);if(fait&&f-d<6&&!pris)return;
+ $('vs').hidden=!W;if(W){const deb=[0,7,14,21].map(n=>nj(D0,n)),J=today(),L=[],hm=Math.max(W.part,W.suite,W.dispo,1);
+  deb.forEach((d,i)=>{const f=i<3?nj(d,6):FI,ici=J>=d&&(i===3||J<=f),fait=!ici&&J>f,pris=dep(d,f),jj=x=>+x.slice(8)===1?'1er':+x.slice(8);
    const c=fait?pris:ici?W.dispo:W.suite,li=el('li',null,ici?'ici':fait?'fait':''),n=el('i');n.style.height=Math.round(c/hm*44)+'%';
-   li.append(n,el('span',ici?'En cours':'Du '+d),el('b',eur(c)),el('span',fait?'pris':'au '+f));li.setAttribute('aria-label',(ici?'Cette semaine':'Du '+d+' au '+f+' '+M)+', '+eur(c)+(fait?' pris':''));L.push(li)});$('sem').replaceChildren(...L);
-  const f=W.n>1?W.dates[1]-1:W.N,p=dep(Math.max(1,W.dates[0]),f);$('sub').textContent='jusqu\u2019au '+f+' '+M+(p?', '+eur(p)+' déjà pris':'')}
- $('gd').textContent=ready?(an?eur(vi+cb)+' donnés':eur(reste)+(cur<now?' de reste':' pour finir le mois')):'';$('gt').textContent=ready?'sur '+eur(Math.max(0,dispo)):'';
+   li.append(n,el('span',ici?'En cours':'Du '+jj(d)),el('b',eur(c)),el('span',fait?'pris':i===3?'et après':'au '+jj(f)));li.setAttribute('aria-label',(ici?'Cette semaine':'Du '+jm(d)+(i===3?' au prochain versement':' au '+jm(f)))+', '+eur(c)+(fait?' pris':''));L.push(li)});$('sem').replaceChildren(...L);
+  const f=W.n>1?nj(W.dates[1],-1):FI,p=dep(W.dates[0],f);$('sub').textContent=(W.n>1?'jusqu\u2019au '+jm(f):x?'jusqu\u2019à ton prochain versement':'jusqu\u2019au prochain versement')+(p?', '+eur(p)+' déjà pris':'')}
+ $('gd').textContent=ready?(an?eur(vi+cb)+' donnés':eur(reste)+(cur<now?' de reste':' jusqu\u2019au prochain versement')):'';$('gt').textContent=ready?'sur '+eur(Math.max(0,dispo)):'';
  if(an){const v=Array.from({length:12},(_,i)=>{const m=Y+'-'+p2(i+1);return inM(m,'virement')+inM(m,'cb')}),h=Math.max(...v,1);$('jours').replaceChildren(...v.map((c,i)=>{const b=el('i',null,c?'d':Y+'-'+p2(i+1)<=now?'p':'');if(c)b.style.height=30+c/h*70+'%';return b}));$('ech').replaceChildren(el('span','janvier'),el('span','décembre'))}
- else{const v=Array.from({length:NM},(_,i)=>dep(i+1,i+1)),h=Math.max(...v,1),J=vif?D.getDate():cur<now?99:0;$('jours').replaceChildren(...v.map((c,i)=>{const b=el('i',null,i+1===J?'a':c?'d':i+1<J?'p':'');if(c&&i+1!==J)b.style.height=34+c/h*66+'%';return b}));$('ech').replaceChildren(el('span','1er '+M),el('span',vif&&!avant()?(NM-D.getDate()>0?'encore '+(NM-D.getDate())+' jour'+(NM-D.getDate()>1?'s':''):'dernier jour'):''),el('span',NM+' '+M))}
+ else{const v=Array.from({length:NM},(_,i)=>dep(nj(D0,i),nj(D0,i))),h=Math.max(...v,1),J=vif&&!avant()?ecart(D0,today())+1:cur<now?999:0,rj=NM-J;$('jours').replaceChildren(...v.map((c,i)=>{const b=el('i',null,i+1===J?'a':c?'d':i+1<J?'p':'');if(c&&i+1!==J)b.style.height=34+c/h*66+'%';return b}));$('ech').replaceChildren(el('span',jm(D0)),el('span',vif&&!avant()?(rj>0?'encore environ '+rj+' jour'+(rj>1?'s':''):'versement attendu'):''),el('span',vif?'':jm(FI)))}
  say(err||P0.t||'');if(!err&&P0.aide){const a=el('a','3114');a.href='tel:3114';$('msg').append(el('br'),'Un moment difficile ? Le ',a,' répond jour et nuit, gratuitement.')}
- $('act').hidden=ro||vx;$('ret').hidden=!vx;$('hm').textContent=x?'Ce qui a été noté':'Mouvements du mois';$('regle').textContent=x?'Ton loyer est payé en premier. Le reste est à toi, et il est partagé en semaines pour tenir jusqu\u2019au bout. Ce que tu n\u2019utilises pas passe au mois suivant. On ne peut pas aller en dessous de zéro.':RM;
+ $('act').hidden=ro||vx;$('ret').hidden=!vx;$('hm').textContent=x?'Ce qui a été noté':'Mouvements du mois';$('regle').textContent=x?'Ton loyer est payé en premier. Le reste est à toi, et il est partagé en 4 semaines à partir du jour où ton argent arrive. Ce que tu n\u2019utilises pas passe au mois suivant. On ne peut pas aller en dessous de zéro.':RM;
  document.querySelectorAll('[data-k]').forEach(b=>b.disabled=!ready||ro||avant());$('es').disabled=!ready;
  $('calc').replaceChildren(...[[an?'Reste de l\u2019année précédente':'Reste du mois précédent',rep],['Argent reçu',re],['Loyer payé',-lo],[x?'Virements pour toi':'Virements',-vi],[x?'Payé en carte pour toi':'Dépenses en carte pour lui',-cb],['Reste',reste]].map(([a,c],i)=>{const d=el('div',null,i==5?'t':'');d.append(el('dt',a),el('dd',(i&&i<5&&c>0?'+ ':c<0?'− ':'')+eur(Math.abs(c))));return d}));
- const L=rows.filter(r=>r.date.slice(0,7)===cur).sort((a,b)=>b.date.localeCompare(a.date)||(b.cree||0)-(a.cree||0));
+ const L=rows.filter(r=>per(r.date)===cur).sort((a,b)=>b.date.localeCompare(a.date)||(b.cree||0)-(a.cree||0));
  $('vide').hidden=!ready||L.length>0;
  $('list').replaceChildren(...L.map(r=>{const li=el('li'),n=el('span',K[r.type][0]),b=el('button','Modifier');if(r.note)n.append(el('small',r.note));b.onclick=()=>open_(r.type,r);b.hidden=ro||vx;b.setAttribute('aria-label','Modifier '+K[r.type][0]+' '+eur(r.cents));li.append(el('time',r.date.slice(8)+'/'+r.date.slice(5,7)),n,el('b',(sign(r)>0?'+ ':'− ')+eur(r.cents)),b);return li}));
- const ms=[];for(let m=first;m<=now;m=add(m,1))if(!an||m.startsWith(Y))ms.push(m);$('hs').hidden=rows.length===0;
+ const ms=[];for(const m of liste())if(!an||m.startsWith(Y))ms.push(m);$('hs').hidden=rows.length===0;
  $('hist').replaceChildren(...ms.reverse().slice(0,24).map(m=>{const tr=el('tr');const th=el('th'),bt=el('button',an?nom(m).split(' ')[0]:nom(m).replace(/ (\d\d)(\d\d)$/,' $2'));bt.className='lk';bt.onclick=()=>{an=false;cur=m;draw();scrollTo({top:0})};th.append(bt);tr.append(th);[upto(add(m,-1)),inM(m,'recu'),inM(m,'loyer'),inM(m,'virement')+inM(m,'cb'),upto(m)].forEach(c=>tr.append(el('td',eur(c).replace('\u00a0€',''))));return tr}))}
 const cents=()=>{const s=$('mt').value.replace(/[\s\u00a0\u202f€]/g,'').replace(',','.');return /^\d{1,6}(\.\d{1,2})?$/.test(s)?Math.round(+s*100):0};
 function check(){
  const c=cents(),d=$('da').value,i=$('inf'),base=rows.filter(r=>r!==edit&&r.id!==edit?.id);i.className='';$('max').hidden=true;$('ok').disabled=true;
  if(d&&d<DEBUT+'-01'){i.textContent='Le suivi commence en janvier 2027.';return}
  if(!d||d>today()){i.textContent=d?'La date ne peut pas être dans le futur.':'Choisis une date.';return}
- const m=d.slice(0,7),lim=low(m,base);
+ const m=per(d,base),lim=low(m,base);
  if(K[kind][1]<0){const mx=Math.max(0,lim);
   if(c>mx){i.className='no';i.textContent=mx?'Impossible : il reste '+eur(mx)+'. Le compte ne peut pas être en négatif.':'Impossible : il ne reste rien. Il faut attendre le prochain argent reçu.';if(mx&&kind!=='loyer'){$('max').hidden=false;$('max').textContent='Mettre '+eur(mx);$('max').onclick=()=>{$('mt').value=(mx/100).toFixed(2).replace('.',',').replace(',00','');check()}}return}
   i.textContent=c?'Après, il restera '+eur(lim-c)+'.':'Il reste '+eur(mx)+'.';
   if(c&&!edit&&kind!=='loyer'&&m===moisNow()&&m===cur&&inM(m,'loyer')){const w=semaines(upto(m));if(w.n>1&&c>w.dispo)i.textContent='C\u2019est plus que la part de cette semaine ('+eur(w.dispo)+'). Après, il restera '+eur(lim-c)+', soit '+eur(Math.floor((lim-c)/(w.n-1)/100)*100)+' par semaine.'}}
- else{const L=[...base,{type:kind,cents:c,date:d}],b=[...new Set(L.map(r=>r.date.slice(0,7)))].some(x=>upto(x,L)<0);if(c&&b){i.className='no';i.textContent='Impossible : avec ce montant, le compte passerait en négatif. Corrige d\u2019abord les virements.';return}i.textContent=c?'Il restera '+eur(upto(m,L))+' à virer, avant de compter le loyer s\u2019il n\u2019est pas noté.':''}
- if(edit&&c){const L=[...base,{type:kind,cents:c,date:d}];if([...new Set(L.map(r=>r.date.slice(0,7)))].some(x=>upto(x,L)<0)){i.className='no';i.textContent='Impossible : un mois passerait en négatif.';return}}
+ else{const L=[...base,{type:kind,cents:c,date:d}],b=[...new Set(L.map(r=>per(r.date,L)))].some(x=>upto(x,L)<0);if(c&&b){i.className='no';i.textContent='Impossible : avec ce montant, le compte passerait en négatif. Corrige d\u2019abord les virements.';return}i.textContent=c?'Il restera '+eur(upto(per(d,L),L))+' à virer, avant de compter le loyer s\u2019il n\u2019est pas noté.':''}
+ if(edit&&c){const L=[...base,{type:kind,cents:c,date:d}];if([...new Set(L.map(r=>per(r.date,L)))].some(x=>upto(x,L)<0)){i.className='no';i.textContent='Impossible : un mois passerait en négatif.';return}}
  $('ok').disabled=!c||busy}
 let nid='';
 const uuid=()=>crypto.randomUUID?.()||'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(+c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>+c/4).toString(16));
-function open_(k,r){kind=k;edit=r||null;nid=uuid();$('dt').textContent=(r?'Modifier : ':'')+K[k][0];$('mt').value=r?(r.cents/100).toFixed(2).replace('.',',').replace(',00',''):'';$('da').min=DEBUT+'-01';$('da').max=today();$('da').value=r?r.date:cur===moisNow()?today():cur+'-'+p2(new Date(+cur.slice(0,4),+cur.slice(5),0).getDate());$('no').value=r?.note||'';$('del').hidden=!r;check();$('dlg').showModal();$('mt').focus()}
+function open_(k,r){kind=k;edit=r||null;nid=uuid();$('dt').textContent=(r?'Modifier : ':'')+K[k][0];$('mt').value=r?(r.cents/100).toFixed(2).replace('.',',').replace(',00',''):'';$('da').min=DEBUT+'-01';$('da').max=today();$('da').value=r?r.date:cur===moisNow()?today():fin(cur);$('no').value=r?.note||'';$('del').hidden=!r;check();$('dlg').showModal();$('mt').focus()}
 document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>open_(b.dataset.k));
 $('mt').oninput=$('da').oninput=check;$('ann').onclick=()=>$('dlg').close();
-const go=n=>{const now=moisNow();cur=add(cur,an?n*12:n);if(cur>now)cur=now;draw()};$('prev').onclick=()=>go(-1);$('next').onclick=()=>go(1);
+const go=n=>{const l=liste();if(an){const y=+cur.slice(0,4)+n+'';cur=l.filter(m=>m.startsWith(y)).pop()||cur}else cur=l[l.indexOf(cur)+n]||cur;draw()};$('prev').onclick=()=>go(-1);$('next').onclick=()=>go(1);
 $('bm').onclick=()=>{an=false;draw()};$('ba').onclick=()=>{an=true;draw()};
 const MSG={NEGATIF:'Impossible : le compte passerait en négatif. Quelqu\u2019un a peut-être noté un virement entre-temps.',LECTURE:'Ce lien permet seulement de regarder.',DATE:'La date ne peut pas être dans le futur.'};
 async function rpc(f,o){const h={'Content-Type':'application/json',apikey:SUPABASE_KEY};if(SUPABASE_KEY.startsWith('eyJ'))h.Authorization='Bearer '+SUPABASE_KEY;
  const a=new AbortController(),t=setTimeout(()=>a.abort(),12000);try{const r=await fetch(SUPABASE_URL.trim().replace(/\/+$/,'')+'/rest/v1/rpc/famille_'+f,{method:'POST',headers:h,body:JSON.stringify(o),signal:a.signal,cache:'no-store'});const x=await r.text(),j=x?JSON.parse(x):null;if(!r.ok)throw Error(j?.message||'HTTP '+r.status);return j}finally{clearTimeout(t)}}
 async function save(f,o,m){if(busy)return;
- if(essai){rows=rows.filter(r=>r.id!==o.id);if(f==='ecrire')rows.push({id:o.id,type:o.type,cents:o.cents,date:o.jour,note:o.note,cree:edit?.cree||Date.now()});garde();if(m){cur=m;an=false}$('dlg').close();draw();return}
+ if(essai){rows=rows.filter(r=>r.id!==o.id);if(f==='ecrire')rows.push({id:o.id,type:o.type,cents:o.cents,date:o.jour,note:o.note,cree:edit?.cree||Date.now()});garde();if(m){cur=per(m);an=false}$('dlg').close();draw();return}
  busy=true;$('ok').disabled=$('del').disabled=true;$('inf').className='';$('inf').textContent='Enregistrement…';
- try{await rpc(f,{cle,...o});if(m){cur=m;an=false}busy=false;$('dlg').close();await sync()}catch(e){busy=false;await sync();$('inf').className='no';$('inf').textContent=MSG[e.message]||'Pas enregistré. Vérifie la connexion et réessaie.';$('ok').disabled=false}finally{busy=false;$('del').disabled=false}}
-$('f').onsubmit=e=>{e.preventDefault();if(busy)return;check();if($('ok').disabled)return;nid=edit?.id||nid;save('ecrire',{id:nid,type:kind,cents:cents(),jour:$('da').value,note:$('no').value.trim()},$('da').value.slice(0,7))};
-$('del').onclick=()=>{const r=edit,L=rows.filter(x=>x.id!==r.id);if([...new Set(L.map(x=>x.date.slice(0,7)))].some(m=>upto(m,L)<0)){$('inf').className='no';$('inf').textContent='Impossible de supprimer : le compte passerait en négatif.';return}
+ try{await rpc(f,{cle,...o});busy=false;$('dlg').close();await sync();if(m){cur=per(m);an=false;draw()}}catch(e){busy=false;await sync();$('inf').className='no';$('inf').textContent=MSG[e.message]||'Pas enregistré. Vérifie la connexion et réessaie.';$('ok').disabled=false}finally{busy=false;$('del').disabled=false}}
+$('f').onsubmit=e=>{e.preventDefault();if(busy)return;check();if($('ok').disabled)return;nid=edit?.id||nid;save('ecrire',{id:nid,type:kind,cents:cents(),jour:$('da').value,note:$('no').value.trim()},$('da').value)};
+$('del').onclick=()=>{const r=edit,L=rows.filter(x=>x.id!==r.id);if([...new Set(L.map(x=>per(x.date,L)))].some(m=>upto(m,L)<0)){$('inf').className='no';$('inf').textContent='Impossible de supprimer : le compte passerait en négatif.';return}
  if($('del').dataset.s!==r.id){$('del').dataset.s=r.id;$('del').textContent='Confirmer';return}save('supprimer',{id:r.id})};
 $('dlg').onclose=()=>{$('del').textContent='Supprimer';$('del').dataset.s='';edit=null};
 const ok=r=>K[r.type]&&Number.isInteger(r.cents)&&r.cents>0&&/^\d{4}-\d\d-\d\d$/.test(r.date);
@@ -150,7 +156,7 @@ const code=()=>{const h=location.hash.slice(1);try{if(/^[0-9a-f]{32}$/.test(h)){
 async function sync(){if(essai)return;if(act){encore=true;return}act=true;const c=cle;
  try{const o=await rpc('lire',{cle:c,connu:ver});if(c!==cle||essai)return;
   if(!o){ready=false;rows=[];ro=true;$('act').hidden=true;err='Ce lien n\u2019est pas valable. Demande à le recevoir de nouveau.';$('live').textContent='';draw();return}
-  const change=o.rows!==null||!ready||err;vu=Date.now();err='';ready=true;ro=!o.ecriture;lecture=o.lecture||'';if(o.rows){rows=o.rows.filter(r=>ok(r)&&r.date.slice(0,7)>=DEBUT);ver=o.version}
+  const change=o.rows!==null||!ready||err;vu=Date.now();err='';ready=true;ro=!o.ecriture;lecture=o.lecture||'';if(o.rows){const suit=cur===moisNow();rows=o.rows.filter(r=>ok(r)&&r.date.slice(0,7)>=DEBUT);ver=o.version;if(suit||!liste().includes(cur))cur=moisNow()}
   $('live').textContent=ro?'● En direct, lecture seule':'● En direct';if(change){draw();if($('dlg').open&&!busy)check()}
  }catch(e){if(essai)return;$('live').textContent='○ Hors connexion';if(Date.now()-vu>10000){err=ready?'Pas de connexion : ces chiffres peuvent être dépassés.':'Impossible de charger le compte. Vérifie la connexion.';draw()}}
  finally{act=false;if(encore){encore=false;sync()}}}
